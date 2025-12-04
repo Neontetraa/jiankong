@@ -11,6 +11,13 @@
             <div class="layui-inline" style="width:300px;">
               <input type="text" name="keyword" id="keyword" required lay-verify="required" placeholder="输入采集关键词" autocomplete="off" class="layui-input">
             </div>
+            <label class="layui-form-label">数据源</label>
+            <div class="layui-inline" style="width:160px;">
+              <select id="source" class="layui-input">
+                <option value="baidu">百度</option>
+                <option value="xinhua">新华网</option>
+              </select>
+            </div>
             <label class="layui-form-label">数量</label>
             <div class="layui-inline" style="width:120px;">
               <input type="number" name="limit" id="limit" value="10" min="1" max="50" class="layui-input">
@@ -63,37 +70,54 @@ function renderCards(items){
   });
 }
 
+document.getElementById('source').addEventListener('change', function(){
+  var src = this.value;
+  document.getElementById('pages').disabled = (src === 'xinhua');
+});
+
 document.getElementById('btn-search').addEventListener('click', function(){
   var kw = document.getElementById('keyword').value.trim();
-  if(!kw){return;}
+  var src = document.getElementById('source').value;
   var limit = Number(document.getElementById('limit').value||10);
   var pages = Number(document.getElementById('pages').value||1);
-  var url = '/api/collect_stream?keyword=' + encodeURIComponent(kw) + '&limit=' + encodeURIComponent(limit) + '&pages=' + encodeURIComponent(pages);
-  var es = new EventSource(url);
-  es.addEventListener('progress', function(ev){
-    var data = JSON.parse(ev.data||'{}');
-    var pct = (data.progress||0) + '%';
-    layui.element.progress('crawlProgress', pct);
-  });
-  es.addEventListener('item', function(ev){
-    try{
-      var it = JSON.parse(ev.data||'{}');
-      lastData.push(it);
-      renderCards(lastData);
+  if(src === 'baidu'){
+    var url = '/api/collect_stream?keyword=' + encodeURIComponent(kw) + '&limit=' + encodeURIComponent(limit) + '&pages=' + encodeURIComponent(pages);
+    var es = new EventSource(url);
+    es.addEventListener('progress', function(ev){
+      var data = JSON.parse(ev.data||'{}');
+      var pct = (data.progress||0) + '%';
+      layui.element.progress('crawlProgress', pct);
+    });
+    es.addEventListener('item', function(ev){
+      try{
+        var it = JSON.parse(ev.data||'{}');
+        lastData.push(it);
+        renderCards(lastData);
+        document.getElementById('btn-save-selected').disabled = lastData.length===0;
+      }catch(_){ }
+    });
+    es.addEventListener('result', function(ev){
+      var data = JSON.parse(ev.data||'{}');
+      lastData = data.items||[]; renderCards(lastData);
       document.getElementById('btn-save-selected').disabled = lastData.length===0;
-    }catch(_){ }
-  });
-  es.addEventListener('result', function(ev){
-    var data = JSON.parse(ev.data||'{}');
-    lastData = data.items||[]; renderCards(lastData);
-    document.getElementById('btn-save-selected').disabled = lastData.length===0;
-    layui.element.progress('crawlProgress', '100%');
-    es.close();
-  });
-  es.addEventListener('error', function(ev){
-    try{ var data = JSON.parse(ev.data||'{}'); layer.msg('采集失败: ' + (data.error||'未知错误')); }catch(_){ layer.msg('采集失败'); }
-    es.close();
-  });
+      layui.element.progress('crawlProgress', '100%');
+      es.close();
+    });
+    es.addEventListener('error', function(ev){
+      try{ var data = JSON.parse(ev.data||'{}'); layer.msg('采集失败: ' + (data.error||'未知错误')); }catch(_){ layer.msg('采集失败'); }
+      es.close();
+    });
+  } else {
+    layui.element.progress('crawlProgress', '10%');
+    fetch('/api/collect_xinhua?limit=' + encodeURIComponent(limit))
+      .then(function(r){return r.json();})
+      .then(function(j){
+        lastData = j.items||[]; renderCards(lastData);
+        document.getElementById('btn-save-selected').disabled = lastData.length===0;
+        layui.element.progress('crawlProgress', '100%');
+      })
+      .catch(function(){ layer.msg('采集失败'); });
+  }
 });
 document.getElementById('btn-save-selected').addEventListener('click', function(){
   var kw = document.getElementById('keyword').value.trim();

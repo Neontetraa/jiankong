@@ -1,6 +1,7 @@
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse
+from urllib.parse import urljoin
 import sqlite3
 from flask import current_app
 import time
@@ -201,3 +202,57 @@ def deep_collect_from_url(url: str, headers_override: dict | None = None):
         }
     except Exception:
         return {'deep_summary': '', 'deep_cover': '', 'deep_content': ''}
+
+def collect_xinhua_sichuan(limit: int = 20):
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        'Connection': 'keep-alive',
+        'Referer': 'http://sc.news.cn/',
+    }
+    _respect_rate_limit()
+    r = requests.get('http://sc.news.cn/scyw.htm', headers=headers, timeout=10)
+    s = BeautifulSoup(r.text, 'html.parser')
+    items = []
+    seen = set()
+    for a in s.select('a'):
+        href = a.get('href') or ''
+        text = a.get_text(strip=True)
+        if not href or not text:
+            continue
+        if not href.startswith('http'):
+            href = urljoin('http://sc.news.cn/scyw.htm', href)
+        if 'news.cn' not in href:
+            continue
+        if href in seen:
+            continue
+        seen.add(href)
+        title = text
+        img_el = a.select_one('img')
+        cover = img_el.get('src') if img_el else ''
+        summary = ''
+        parent = a.parent
+        if parent:
+            p = parent.find('p')
+            if p:
+                summary = p.get_text(' ', strip=True)
+        try:
+            source = urlparse(href).netloc
+        except Exception:
+            source = 'news.cn'
+        candidate = {
+            'title': title,
+            'summary': summary,
+            'cover': cover,
+            'url': href,
+            'source': source if source else 'news.cn',
+        }
+        if not candidate.get('summary') or not candidate.get('cover'):
+            candidate = _enrich_item(candidate, headers)
+        if _is_dirty(candidate):
+            continue
+        items.append(candidate)
+        if len(items) >= limit:
+            break
+    return items

@@ -1,6 +1,6 @@
 from flask import Blueprint, render_template, request, jsonify, Response, stream_with_context
 from flask_login import login_required
-from .crawler import collect_baidu_news, collect_baidu_news_stream, deep_collect_from_url
+from .crawler import collect_baidu_news, collect_baidu_news_stream, deep_collect_from_url, collect_xinhua_sichuan
 from flask import current_app
 import sqlite3
 import json
@@ -40,6 +40,15 @@ def api_collect():
     data = collect_baidu_news(keyword, cookie_override=cookie, limit=limit, pages=pages)
     current_app.logger.info(f'collect done keyword={keyword} count={len(data)}')
     return jsonify({'keyword': keyword, 'items': data})
+
+@bp.route('/api/collect_xinhua')
+@login_required
+def api_collect_xinhua():
+    limit = int(request.args.get('limit', '20'))
+    current_app.logger.info(f'collect_xinhua start limit={limit}')
+    data = collect_xinhua_sichuan(limit=limit)
+    current_app.logger.info(f'collect_xinhua done count={len(data)}')
+    return jsonify({'items': data})
 
 @bp.route('/api/collect_stream')
 @login_required
