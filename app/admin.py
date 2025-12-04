@@ -1,8 +1,9 @@
-from flask import Blueprint, render_template, request, redirect, url_for, abort
+from flask import Blueprint, render_template, request, redirect, url_for, abort, jsonify
 from flask_login import login_required, current_user
 import sqlite3
 from werkzeug.security import generate_password_hash
 from flask import current_app
+from .crawler import deep_collect_from_url
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -81,3 +82,55 @@ def settings():
     conn.close()
     return render_template('admin_settings.html', settings=data)
 
+@bp.route('/crawl', methods=['GET'])
+@login_required
+def crawl_manage():
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute('SELECT id, title, source, cover, source_url, keyword, deep_collected, created_at FROM reports ORDER BY id DESC LIMIT 100')
+    rows = cur.fetchall()
+    conn.close()
+    return render_template('admin_crawl.html', rows=rows)
+
+@bp.route('/crawl/deep/<int:rid>', methods=['POST'])
+@login_required
+def crawl_deep_single(rid: int):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute('SELECT source_url FROM reports WHERE id = ?', (rid,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'updated': 0}), 404
+    url = row[0]
+    data = deep_collect_from_url(url)
+    cur.execute('UPDATE reports SET deep_collected = 1, deep_summary = ?, deep_cover = ?, deep_content = ? WHERE id = ?', (data.get('deep_summary',''), data.get('deep_cover',''), data.get('deep_content',''), rid))
+    conn.commit()
+    conn.close()
+    return jsonify({'updated': 1})
+
+@bp.route('/crawl/deep_batch', methods=['POST'])
+@login_required
+def crawl_deep_batch():
+    payload = request.get_json(silent=True) or {}
+    ids = payload.get('ids') or []
+    if not ids:
+        return jsonify({'updated': 0})
+    conn = get_conn()
+    cur = conn.cursor()
+    updated = 0
+    for rid in ids:
+        try:
+            cur.execute('SELECT source_url FROM reports WHERE id = ?', (rid,))
+            row = cur.fetchone()
+            if not row:
+                continue
+            url = row[0]
+            data = deep_collect_from_url(url)
+            cur.execute('UPDATE reports SET deep_collected = 1, deep_summary = ?, deep_cover = ?, deep_content = ? WHERE id = ?', (data.get('deep_summary',''), data.get('deep_cover',''), data.get('deep_content',''), rid))
+            updated += 1
+        except Exception:
+            continue
+    conn.commit()
+    conn.close()
+    return jsonify({'updated': updated})

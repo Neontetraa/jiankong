@@ -7,6 +7,7 @@ from flask_login import LoginManager
 from .models import User
 import os
 import sqlite3
+import logging
 
 def create_app():
     app = Flask(__name__, static_folder=os.path.join(os.getcwd(), 'static'), template_folder=os.path.join(os.getcwd(), 'templates'))
@@ -28,6 +29,8 @@ def create_app():
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+    app.logger.setLevel(logging.INFO)
     
     @app.context_processor
     def inject_settings():

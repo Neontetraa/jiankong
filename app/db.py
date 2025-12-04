@@ -120,9 +120,26 @@ def init_db(db_path: str):
             source_url TEXT,
             source TEXT,
             keyword TEXT,
+            deep_collected INTEGER DEFAULT 0,
+            deep_summary TEXT,
+            deep_cover TEXT,
+            deep_content TEXT,
             created_at TEXT
         )
     ''')
+    conn.commit()
+
+    # Migrate reports table to ensure deep fields exist
+    cur.execute('PRAGMA table_info(reports)')
+    rcols = [row[1] for row in cur.fetchall()]
+    if 'deep_collected' not in rcols:
+        cur.execute("ALTER TABLE reports ADD COLUMN deep_collected INTEGER DEFAULT 0")
+    if 'deep_summary' not in rcols:
+        cur.execute("ALTER TABLE reports ADD COLUMN deep_summary TEXT")
+    if 'deep_cover' not in rcols:
+        cur.execute("ALTER TABLE reports ADD COLUMN deep_cover TEXT")
+    if 'deep_content' not in rcols:
+        cur.execute("ALTER TABLE reports ADD COLUMN deep_content TEXT")
     conn.commit()
 
     conn.close()

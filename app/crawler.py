@@ -81,7 +81,7 @@ def _enrich_item(item: dict, headers: dict):
         pass
     return item
 
-def collect_baidu_news(keyword: str, cookie_override: str | None = None, limit: int = 10):
+def collect_baidu_news(keyword: str, cookie_override: str | None = None, limit: int = 10, pages: int = 1):
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
@@ -93,36 +93,111 @@ def collect_baidu_news(keyword: str, cookie_override: str | None = None, limit: 
     cookie = cookie_override if cookie_override is not None else _get_cookie()
     if cookie:
         headers['Cookie'] = cookie
-    params = {'wd': keyword, 'ie': 'utf-8'}
-    _respect_rate_limit()
-    resp = requests.get('https://www.baidu.com/s', params=params, headers=headers, timeout=10)
-    html = resp.text
-    soup = BeautifulSoup(html, 'html.parser')
     items = []
-    for box in soup.select('#content_left .result, #content_left .c-container'):
-        a = box.select_one('h3 a') or box.select_one('a')
-        title = a.get_text(strip=True) if a else ''
-        url = a.get('href') if a else ''
-        summary_el = box.select_one('.c-abstract, .abstract, .summary, .content__text, .news-summary')
-        summary = summary_el.get_text(' ', strip=True) if summary_el else ''
-        img_el = box.select_one('img')
-        cover = img_el.get('src') if img_el else ''
-        final_url = _resolve_url(url, headers)
-        source = ''
-        try:
-            source = urlparse(final_url).netloc
-        except Exception:
+    total_needed = max(1, pages) * max(1, limit)
+    for page in range(max(1, pages)):
+        params = {'wd': keyword, 'ie': 'utf-8', 'pn': page * limit}
+        _respect_rate_limit()
+        resp = requests.get('https://www.baidu.com/s', params=params, headers=headers, timeout=10)
+        soup = BeautifulSoup(resp.text, 'html.parser')
+        for box in soup.select('#content_left .result, #content_left .c-container'):
+            a = box.select_one('h3 a') or box.select_one('a')
+            title = a.get_text(strip=True) if a else ''
+            url = a.get('href') if a else ''
+            summary_el = box.select_one('.c-abstract, .abstract, .summary, .content__text, .news-summary')
+            summary = summary_el.get_text(' ', strip=True) if summary_el else ''
+            img_el = box.select_one('img')
+            cover = img_el.get('src') if img_el else ''
+            final_url = _resolve_url(url, headers)
             source = ''
-        candidate = {
-            'title': title,
-            'summary': summary,
-            'cover': cover,
-            'url': final_url,
-            'source': source if source else 'unknown',
-        }
-        candidate = _enrich_item(candidate, headers)
-        if not _is_dirty(candidate):
-            items.append(candidate)
-        if len(items) >= limit:
-            break
+            try:
+                source = urlparse(final_url).netloc
+            except Exception:
+                source = ''
+            candidate = {
+                'title': title,
+                'summary': summary,
+                'cover': cover,
+                'url': final_url,
+                'source': source if source else 'unknown',
+            }
+            candidate = _enrich_item(candidate, headers)
+            if not _is_dirty(candidate):
+                items.append(candidate)
+                if len(items) >= total_needed:
+                    break
     return items
+
+def collect_baidu_news_stream(keyword: str, cookie_override: str | None = None, limit: int = 10, pages: int = 1):
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        'Connection': 'keep-alive',
+        'Upgrade-Insecure-Requests': '1',
+        'Referer': 'https://www.baidu.com/',
+    }
+    cookie = cookie_override if cookie_override is not None else _get_cookie()
+    if cookie:
+        headers['Cookie'] = cookie
+    total_needed = max(1, pages) * max(1, limit)
+    count = 0
+    for page in range(max(1, pages)):
+        params = {'wd': keyword, 'ie': 'utf-8', 'pn': page * limit}
+        _respect_rate_limit()
+        resp = requests.get('https://www.baidu.com/s', params=params, headers=headers, timeout=10)
+        soup = BeautifulSoup(resp.text, 'html.parser')
+        for box in soup.select('#content_left .result, #content_left .c-container'):
+            a = box.select_one('h3 a') or box.select_one('a')
+            title = a.get_text(strip=True) if a else ''
+            url = a.get('href') if a else ''
+            summary_el = box.select_one('.c-abstract, .abstract, .summary, .content__text, .news-summary')
+            summary = summary_el.get_text(' ', strip=True) if summary_el else ''
+            img_el = box.select_one('img')
+            cover = img_el.get('src') if img_el else ''
+            final_url = _resolve_url(url, headers)
+            source = ''
+            try:
+                source = urlparse(final_url).netloc
+            except Exception:
+                source = ''
+            candidate = {
+                'title': title,
+                'summary': summary,
+                'cover': cover,
+                'url': final_url,
+                'source': source if source else 'unknown',
+            }
+            if _is_dirty(candidate):
+                continue
+            count += 1
+            yield {'index': count, 'item': candidate}
+            if count >= total_needed:
+                break
+
+def deep_collect_from_url(url: str, headers_override: dict | None = None):
+    headers = headers_override or {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        'Connection': 'keep-alive',
+    }
+    try:
+        _respect_rate_limit()
+        r = requests.get(url, headers=headers, timeout=10)
+        s = BeautifulSoup(r.text, 'html.parser')
+        content_el = s.select_one('article, .article, .content, .article-content, .article__content, #content, .post, .news-content')
+        content_text = ''
+        if content_el:
+            content_text = content_el.get_text('\n', strip=True)
+        desc = s.select_one('meta[name="description"]') or s.select_one('meta[property="og:description"]') or s.select_one('meta[name="twitter:description"]')
+        deep_summary = (desc.get('content').strip() if desc and desc.get('content') else '')
+        img = s.select_one('meta[property="og:image"]') or s.select_one('meta[name="twitter:image"]')
+        deep_cover = (img.get('content').strip() if img and img.get('content') else '')
+        return {
+            'deep_summary': deep_summary,
+            'deep_cover': deep_cover,
+            'deep_content': content_text
+        }
+    except Exception:
+        return {'deep_summary': '', 'deep_cover': '', 'deep_content': ''}

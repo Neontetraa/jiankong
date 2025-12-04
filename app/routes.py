@@ -1,8 +1,9 @@
-from flask import Blueprint, render_template, request, jsonify
+from flask import Blueprint, render_template, request, jsonify, Response, stream_with_context
 from flask_login import login_required
-from .crawler import collect_baidu_news
+from .crawler import collect_baidu_news, collect_baidu_news_stream, deep_collect_from_url
 from flask import current_app
 import sqlite3
+import json
 
 bp = Blueprint('main', __name__)
 
@@ -34,8 +35,51 @@ def api_collect():
         return jsonify({'error': 'keyword required'}), 400
     cookie = request.args.get('cookie', '').strip() or None
     limit = int(request.args.get('limit', '10'))
-    data = collect_baidu_news(keyword, cookie_override=cookie, limit=limit)
+    pages = int(request.args.get('pages', '1'))
+    current_app.logger.info(f'collect start keyword={keyword} limit={limit} pages={pages}')
+    data = collect_baidu_news(keyword, cookie_override=cookie, limit=limit, pages=pages)
+    current_app.logger.info(f'collect done keyword={keyword} count={len(data)}')
     return jsonify({'keyword': keyword, 'items': data})
+
+@bp.route('/api/collect_stream')
+@login_required
+def api_collect_stream():
+    keyword = request.args.get('keyword', '').strip()
+    if not keyword:
+        return Response('event:error\ndata:{"error":"keyword required"}\n\n', mimetype='text/event-stream')
+    limit = int(request.args.get('limit', '10'))
+    pages = int(request.args.get('pages', '1'))
+    def generate():
+        try:
+            current_app.logger.info(f'collect_stream start keyword={keyword} limit={limit} pages={pages}')
+            yield 'event:progress\ndata:{"progress":1}\n\n'
+            items = []
+            total = max(1, limit) * max(1, pages)
+            for step in collect_baidu_news_stream(keyword, limit=limit, pages=pages):
+                items.append(step['item'])
+                pct = int(1 + (len(items) / max(1, total)) * 99)
+                yield f'event:progress\ndata:{json.dumps({"progress":pct})}\n\n'
+                yield f'event:item\ndata:{json.dumps(step["item"], ensure_ascii=False)}\n\n'
+                if len(items) % 5 == 0 or len(items) == total:
+                    try:
+                        t = step['item'].get('title','')
+                    except Exception:
+                        t = ''
+                    current_app.logger.info(f'collect_stream progress {len(items)}/{total} title={t}')
+            payload = {'keyword': keyword, 'items': items}
+            yield f'event:result\ndata:{json.dumps(payload, ensure_ascii=False)}\n\n'
+            current_app.logger.info(f'collect_stream done keyword={keyword} count={len(items)}')
+        except Exception as e:
+            err = {'error': str(e)}
+            current_app.logger.error(f'collect_stream error keyword={keyword} err={e}')
+            yield f'event:error\ndata:{json.dumps(err)}\n\n'
+    headers = {
+        'Cache-Control': 'no-cache',
+        'X-Accel-Buffering': 'no',
+        'Content-Type': 'text/event-stream',
+        'Connection': 'keep-alive'
+    }
+    return Response(stream_with_context(generate()), headers=headers)
 
 @bp.route('/api/save_reports', methods=['POST'])
 @login_required
@@ -55,6 +99,11 @@ def api_save_reports():
         cover = (it.get('cover','') or '').strip()
         source_url = (it.get('url','') or '').strip()
         source = (it.get('source','') or '').strip()
+        deep = it.get('deep') or {}
+        deep_summary = (deep.get('deep_summary','') or '').strip()
+        deep_cover = (deep.get('deep_cover','') or '').strip()
+        deep_content = (deep.get('deep_content','') or '').strip()
+        deep_collected = 1 if (deep_summary or deep_cover or deep_content) else 0
         invalid = 0
         if not title or title == '无标题': invalid += 1
         if not summary: invalid += 1
@@ -64,10 +113,25 @@ def api_save_reports():
         if invalid >= 1:
             continue
         cur.execute(
-            'INSERT INTO reports (title, summary, cover, source_url, source, keyword, created_at) VALUES (?, ?, ?, ?, ?, ?, datetime("now"))',
-            (title, summary, cover, source_url, source, keyword)
+            'INSERT INTO reports (title, summary, cover, source_url, source, keyword, deep_collected, deep_summary, deep_cover, deep_content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime("now"))',
+            (title, summary, cover, source_url, source, keyword, deep_collected, deep_summary, deep_cover, deep_content)
         )
         saved += 1
     conn.commit()
+    current_app.logger.info(f'save_reports keyword={keyword} saved={saved}')
     conn.close()
     return jsonify({'saved': saved})
+
+@bp.route('/api/deep_collect', methods=['POST'])
+@login_required
+def api_deep_collect():
+    body = request.get_json(silent=True) or {}
+    url = (body.get('url') or '').strip()
+    if not url:
+        return jsonify({'error': 'url required'}), 400
+    data = deep_collect_from_url(url)
+    try:
+        current_app.logger.info(f'deep_collect url={url} summary_len={len(data.get("deep_summary",""))} content_len={len(data.get("deep_content",""))}')
+    except Exception:
+        current_app.logger.info('deep_collect done')
+    return jsonify({'url': url, 'deep': data})

@@ -42,6 +42,7 @@
                             {% if current_user.is_authenticated and current_user.role == 'admin' %}
                             <dd><a href="{{ url_for('admin.users') }}">用户管理</a></dd>
                             <dd><a href="{{ url_for('admin.settings') }}">系统设置</a></dd>
+                            <dd><a href="{{ url_for('admin.crawl_manage') }}">采集管理</a></dd>
                             <dd><a href="{{ url_for('main.collect_page') }}">采集</a></dd>
                             {% else %}
                             <dd><a href="{{ url_for('main.reports') }}">数据报表</a></dd>
