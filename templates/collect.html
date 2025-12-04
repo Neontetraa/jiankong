@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="layui-row">
+  <div class="layui-col-md12">
+    <div class="layui-card">
+      <div class="layui-card-header">关键词采集</div>
+      <div class="layui-card-body">
+        <form class="layui-form" id="collect-form" onsubmit="return false;">
+          <div class="layui-form-item">
+            <div class="layui-inline" style="width:300px;">
+              <input type="text" name="keyword" id="keyword" required lay-verify="required" placeholder="请输入关键字" autocomplete="off" class="layui-input">
+            </div>
+            <div class="layui-inline">
+              <button class="layui-btn" id="btn-search">搜索</button>
+              <button class="layui-btn layui-btn-normal" id="btn-save" disabled>保存全部</button>
+            </div>
+          </div>
+        </form>
+        <table class="layui-table" id="result-table">
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Summary</th>
+              <th>Source</th>
+              <th>URL</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+var lastData = [];
+function renderRows(items){
+  var tbody = document.querySelector('#result-table tbody');
+  tbody.innerHTML = '';
+  items.forEach(function(it){
+    var tr = document.createElement('tr');
+    var td1 = document.createElement('td'); td1.textContent = it['title']||'';
+    var td2 = document.createElement('td'); td2.textContent = it['summary']||'';
+    var td3 = document.createElement('td'); td3.textContent = it['source']||'';
+    var td4 = document.createElement('td'); var a = document.createElement('a'); a.href = it['url']||'#'; a.target = '_blank'; a.textContent = '打开'; td4.appendChild(a);
+    tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+    tbody.appendChild(tr);
+  });
+}
+document.getElementById('btn-search').addEventListener('click', function(){
+  var kw = document.getElementById('keyword').value.trim();
+  if(!kw){return;}
+  fetch('/api/collect?keyword=' + encodeURIComponent(kw))
+    .then(function(r){return r.json();})
+    .then(function(j){ lastData = j.items||[]; renderRows(lastData); document.getElementById('btn-save').disabled = lastData.length===0; })
+});
+document.getElementById('btn-save').addEventListener('click', function(){
+  var kw = document.getElementById('keyword').value.trim();
+  if(lastData.length===0){return;}
+  fetch('/api/save_reports', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({keyword: kw, items: lastData})
+  }).then(function(r){return r.json();}).then(function(j){
+    layer.msg('已保存 ' + (j.saved||0) + ' 条');
+  })
+});
+</script>
+{% endblock %}

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ app_name }} - 后台管理系统</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='layui/css/layui.css') }}">
+</head>
+<body class="layui-layout-body">
+    <div class="layui-layout layui-layout-admin">
+        <div class="layui-header">
+            <div class="layui-logo" style="width: 240px;">
+                {% if logo_url %}
+                <img src="{{ logo_url }}" alt="logo" style="height:24px;vertical-align:middle;margin-right:8px;">
+                {% endif %}
+                {{ app_name }}
+            </div>
+            <ul class="layui-nav layui-layout-right">
+                {% if current_user.is_authenticated %}
+                <li class="layui-nav-item">
+                    <a href="javascript:;">
+                        {{ current_user.username }}
+                        {% if current_user.role == 'admin' %}<span class="layui-badge-dot"></span>{% endif %}
+                    </a>
+                    <dl class="layui-nav-child">
+                        <dd><a href="{{ url_for('auth.logout') }}">退出登录</a></dd>
+                    </dl>
+                </li>
+                {% else %}
+                <li class="layui-nav-item"><a href="{{ url_for('auth.login') }}">登录</a></li>
+                {% endif %}
+            </ul>
+        </div>
+        
+        <div class="layui-side layui-bg-black" style="width: 240px;">
+            <div class="layui-side-scroll">
+                <ul class="layui-nav layui-nav-tree" lay-filter="test">
+                    <li class="layui-nav-item layui-nav-itemed">
+                        <a href="javascript:;">系统功能</a>
+                        <dl class="layui-nav-child">
+                            <dd><a href="{{ url_for('main.index') }}">首页</a></dd>
+                            {% if current_user.is_authenticated and current_user.role == 'admin' %}
+                            <dd><a href="{{ url_for('admin.users') }}">用户管理</a></dd>
+                            <dd><a href="{{ url_for('admin.settings') }}">系统设置</a></dd>
+                            <dd><a href="{{ url_for('main.collect_page') }}">采集</a></dd>
+                            {% else %}
+                            <dd><a href="{{ url_for('main.reports') }}">数据报表</a></dd>
+                            <dd><a href="{{ url_for('main.latest') }}">最新报告</a></dd>
+                            <dd><a href="{{ url_for('main.collect_page') }}">采集</a></dd>
+                            {% endif %}
+                        </dl>
+                    </li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="layui-body" style="left: 240px;">
+            <div style="padding: 15px;">
+                {% block content %}{% endblock %}
+            </div>
+        </div>
+        
+        <div class="layui-footer" style="left: 240px;">
+            © 政企智能舆情分析报告生成智能体应用系统
+        </div>
+    </div>
+    <script src="{{ url_for('static', filename='layui/layui.js') }}"></script>
+    <script>
+        layui.use(['element'], function(){
+            var element = layui.element;
+        });
+    </script>
+</body>
+</html>

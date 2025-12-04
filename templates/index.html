@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="layui-card">
+  <div class="layui-card-header">欢迎使用后台管理系统</div>
+  <div class="layui-card-body">
+    <button class="layui-btn" id="check-btn">测试按钮</button>
+    <div id="status" style="margin-top:10px;"></div>
+  </div>
+</div>
+<script>
+document.getElementById('check-btn').addEventListener('click', function(){
+  document.getElementById('status').innerText = '系统运行正常';
+});
+</script>
+{% endblock %}

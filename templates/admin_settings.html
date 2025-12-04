@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="layui-row">
+  <div class="layui-col-md12">
+    <div class="layui-card">
+      <div class="layui-card-header">系统设置</div>
+      <div class="layui-card-body">
+        <form class="layui-form" action="{{ url_for('admin.settings') }}" method="post">
+          <div class="layui-form-item">
+            <label class="layui-form-label">应用名称</label>
+            <div class="layui-input-block">
+              <input type="text" name="app_name" value="{{ settings.get('app_name','') }}" placeholder="应用名称" autocomplete="off" class="layui-input">
+            </div>
+          </div>
+          <div class="layui-form-item">
+            <label class="layui-form-label">LOGO地址</label>
+            <div class="layui-input-block">
+              <input type="text" name="logo_url" value="{{ settings.get('logo_url','') }}" placeholder="LOGO图片URL" autocomplete="off" class="layui-input">
+            </div>
+          </div>
+          <div class="layui-form-item">
+            <label class="layui-form-label">百度Cookie</label>
+            <div class="layui-input-block">
+              <input type="text" name="baidu_cookie" value="{{ settings.get('baidu_cookie','') }}" placeholder="采集用Cookie（可选）" autocomplete="off" class="layui-input">
+              <div class="layui-word-aux">如需稳定获取搜索结果，可粘贴浏览器Cookie；为空则匿名访问。</div>
+            </div>
+          </div>
+          <div class="layui-form-item">
+            <div class="layui-input-block">
+              <button class="layui-btn" lay-submit>保存设置</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+layui.use(['form'], function(){
+  var form = layui.form;
+});
+</script>
+{% endblock %}

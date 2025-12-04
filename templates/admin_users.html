@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="layui-row">
+  <div class="layui-col-md12">
+    <div class="layui-card">
+      <div class="layui-card-header">用户管理</div>
+      <div class="layui-card-body">
+        <form class="layui-form" action="{{ url_for('admin.users') }}" method="post" style="margin-bottom: 15px;">
+          <div class="layui-form-item">
+            <div class="layui-inline">
+              <input type="text" name="username" required lay-verify="required" placeholder="用户名" autocomplete="off" class="layui-input">
+            </div>
+            <div class="layui-inline">
+              <input type="password" name="password" required lay-verify="required" placeholder="初始密码" autocomplete="off" class="layui-input">
+            </div>
+            <div class="layui-inline">
+              <select name="role">
+                <option value="user">普通用户</option>
+                <option value="admin">管理员</option>
+              </select>
+            </div>
+            <div class="layui-inline">
+              <button class="layui-btn" lay-submit>添加用户</button>
+            </div>
+          </div>
+        </form>
+
+        <table class="layui-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>用户名</th>
+              <th>角色</th>
+              <th>创建时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td>{{ u[0] }}</td>
+              <td>{{ u[1] }}</td>
+              <td>
+                <form action="{{ url_for('admin.set_role', user_id=u[0]) }}" method="post" class="layui-form" style="display:inline-block;">
+                  <select name="role" lay-filter="role">
+                    <option value="user" {% if u[2]=='user' %}selected{% endif %}>普通用户</option>
+                    <option value="admin" {% if u[2]=='admin' %}selected{% endif %}>管理员</option>
+                  </select>
+                  <button class="layui-btn layui-btn-sm" type="submit">更新</button>
+                </form>
+              </td>
+              <td>{{ u[3] }}</td>
+              <td>
+                <form action="{{ url_for('admin.delete_user', user_id=u[0]) }}" method="post" onsubmit="return confirm('确认删除该用户？');" style="display:inline-block;">
+                  <button class="layui-btn layui-btn-danger layui-btn-sm" type="submit">删除</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+layui.use(['form'], function(){
+  var form = layui.form;
+});
+</script>
+{% endblock %}
