@@ -1,7 +1,8 @@
 from flask import Blueprint, render_template, request, jsonify, Response, stream_with_context
 from flask_login import login_required
-from .crawler import collect_baidu_news, collect_baidu_news_stream, deep_collect_from_url, collect_xinhua_sichuan
+from .crawler import collect_baidu_news, collect_baidu_news_stream, deep_collect_from_url, collect_xinhua_sichuan, collect_baidu_portal
 from flask import current_app
+import os
 import sqlite3
 import json
 
@@ -45,9 +46,18 @@ def api_collect():
 @login_required
 def api_collect_xinhua():
     limit = int(request.args.get('limit', '20'))
-    current_app.logger.info(f'collect_xinhua start limit={limit}')
-    data = collect_xinhua_sichuan(limit=limit)
+    kw = (request.args.get('kw') or '').strip()
+    current_app.logger.info(f'collect_xinhua start limit={limit} kw={kw}')
+    data = collect_xinhua_sichuan(limit=limit, keyword=kw or None)
     current_app.logger.info(f'collect_xinhua done count={len(data)}')
+    return jsonify({'items': data})
+
+@bp.route('/api/collect_baidu_portal')
+@login_required
+def api_collect_baidu_portal():
+    limit = int(request.args.get('limit', '20'))
+    kw = (request.args.get('kw') or '').strip()
+    data = collect_baidu_portal(limit=limit, keyword=kw or None)
     return jsonify({'items': data})
 
 @bp.route('/api/collect_stream')
@@ -115,21 +125,102 @@ def api_save_reports():
         deep_collected = 1 if (deep_summary or deep_cover or deep_content) else 0
         invalid = 0
         if not title or title == '无标题': invalid += 1
-        if not summary: invalid += 1
-        if not cover: invalid += 1
         if not source_url or not (source_url.startswith('http://') or source_url.startswith('https://')): invalid += 1
         if not source or source == '未知来源': invalid += 1
         if invalid >= 1:
             continue
-        cur.execute(
-            'INSERT INTO reports (title, summary, cover, source_url, source, keyword, deep_collected, deep_summary, deep_cover, deep_content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime("now"))',
-            (title, summary, cover, source_url, source, keyword, deep_collected, deep_summary, deep_cover, deep_content)
-        )
+        if not cover:
+            cover = 'data:image/svg+xml;charset=utf-8,' + (
+                '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="100%" height="100%" fill="#e5e7eb"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#9ca3af" font-size="14">无封面</text></svg>'
+            )
+        cur.execute('SELECT id FROM reports WHERE source_url = ?', (source_url,))
+        exist = cur.fetchone()
+        if exist:
+            cur.execute('UPDATE reports SET title = ?, summary = ?, cover = ?, source = ?, keyword = ?, deep_collected = ?, deep_summary = ?, deep_cover = ?, deep_content = ?, committed = 1 WHERE id = ?', (title, summary, cover, source, keyword, deep_collected, deep_summary, deep_cover, deep_content, exist[0]))
+        else:
+            cur.execute(
+                'INSERT INTO reports (title, summary, cover, source_url, source, keyword, committed, deep_collected, deep_summary, deep_cover, deep_content, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, datetime("now"))',
+                (title, summary, cover, source_url, source, keyword, deep_collected, deep_summary, deep_cover, deep_content)
+            )
         saved += 1
     conn.commit()
     current_app.logger.info(f'save_reports keyword={keyword} saved={saved}')
     conn.close()
     return jsonify({'saved': saved})
+
+@bp.route('/api/save_to_crawl', methods=['POST'])
+@login_required
+def api_save_to_crawl():
+    payload = request.get_json(silent=True) or {}
+    items = payload.get('items') or []
+    keyword = payload.get('keyword') or ''
+    if not items:
+        return jsonify({'saved': 0}), 200
+    db_path = current_app.config['DATABASE']
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    saved = 0
+    for it in items:
+        title = (it.get('title','') or '').strip()
+        summary = (it.get('summary','') or '').strip()
+        cover = (it.get('cover','') or '').strip()
+        source_url = (it.get('url','') or '').strip()
+        source = (it.get('source','') or '').strip()
+        deep = it.get('deep') or {}
+        deep_summary = (deep.get('deep_summary','') or '').strip()
+        deep_cover = (deep.get('deep_cover','') or '').strip()
+        deep_content = (deep.get('deep_content','') or '').strip()
+        deep_collected = 1 if (deep_summary or deep_cover or deep_content) else 0
+        invalid = 0
+        if not title or title == '无标题': invalid += 1
+        if not source_url or not (source_url.startswith('http://') or source_url.startswith('https://')): invalid += 1
+        if not source or source == '未知来源': invalid += 1
+        if invalid >= 1:
+            continue
+        if not cover:
+            cover = 'data:image/svg+xml;charset=utf-8,' + (
+                '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="100%" height="100%" fill="#e5e7eb"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#9ca3af" font-size="14">无封面</text></svg>'
+            )
+        cur.execute('SELECT id FROM reports WHERE source_url = ?', (source_url,))
+        exist = cur.fetchone()
+        if exist:
+            cur.execute('UPDATE reports SET title = ?, summary = ?, cover = ?, source = ?, keyword = ?, deep_collected = ?, deep_summary = ?, deep_cover = ?, deep_content = ?, committed = 0 WHERE id = ?', (title, summary, cover, source, keyword, deep_collected, deep_summary, deep_cover, deep_content, exist[0]))
+        else:
+            cur.execute(
+                'INSERT INTO reports (title, summary, cover, source_url, source, keyword, committed, deep_collected, deep_summary, deep_cover, deep_content, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, datetime("now"))',
+                (title, summary, cover, source_url, source, keyword, deep_collected, deep_summary, deep_cover, deep_content)
+            )
+        saved += 1
+    conn.commit()
+    current_app.logger.info(f'save_to_crawl keyword={keyword} saved={saved}')
+    conn.close()
+    return jsonify({'saved': saved})
+
+@bp.route('/api/db_optimize', methods=['POST'])
+@login_required
+def api_db_optimize():
+    db_path = current_app.config['DATABASE']
+    before = os.path.getsize(db_path) if os.path.exists(db_path) else 0
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    cur.execute('PRAGMA journal_mode=WAL')
+    cur.execute('PRAGMA synchronous=NORMAL')
+    cur.execute('PRAGMA temp_store=MEMORY')
+    cur.execute('ANALYZE')
+    try:
+        cur.execute('PRAGMA optimize')
+    except Exception:
+        pass
+    conn.commit()
+    conn.close()
+    try:
+        vac = sqlite3.connect(db_path)
+        vac.execute('VACUUM')
+        vac.close()
+    except Exception:
+        pass
+    after = os.path.getsize(db_path) if os.path.exists(db_path) else 0
+    return jsonify({'before_bytes': before, 'after_bytes': after})
 
 @bp.route('/api/deep_collect', methods=['POST'])
 @login_required
@@ -144,3 +235,76 @@ def api_deep_collect():
     except Exception:
         current_app.logger.info('deep_collect done')
     return jsonify({'url': url, 'deep': data})
+
+@bp.route('/api/reports_list')
+@login_required
+def api_reports_list():
+    q = (request.args.get('q') or '').strip()
+    page = int(request.args.get('page', '1') or '1')
+    per_page = int(request.args.get('per_page', '20') or '20')
+    deep = request.args.get('deep')
+    keyword = (request.args.get('keyword') or '').strip()
+    if page < 1: page = 1
+    if per_page < 1: per_page = 20
+    db_path = current_app.config['DATABASE']
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    sql = 'SELECT id, title, summary, cover, source_url, source, keyword, deep_collected, created_at FROM reports WHERE committed = 1'
+    conds = []
+    params = []
+    if q:
+        conds.append('(title LIKE ? OR summary LIKE ?)')
+        params.extend([f'%{q}%', f'%{q}%'])
+    if keyword:
+        conds.append('keyword = ?')
+        params.append(keyword)
+    if deep == '1':
+        conds.append('deep_collected = 1')
+    if conds:
+        sql += ' AND ' + ' AND '.join(conds)
+    sql += ' ORDER BY id DESC LIMIT ? OFFSET ?'
+    params.extend([per_page, (page-1)*per_page])
+    cur.execute(sql, params)
+    rows = cur.fetchall()
+    conn.close()
+    items = []
+    for r in rows:
+        items.append({
+            'id': r[0],
+            'title': r[1],
+            'summary': r[2],
+            'cover': r[3],
+            'source_url': r[4],
+            'source': r[5],
+            'keyword': r[6],
+            'deep_collected': r[7],
+            'created_at': r[8],
+        })
+    return jsonify({'items': items, 'page': page, 'per_page': per_page})
+
+@bp.route('/api/report/<int:rid>')
+@login_required
+def api_report_detail(rid: int):
+    db_path = current_app.config['DATABASE']
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    cur.execute('SELECT id, title, summary, cover, source_url, source, keyword, deep_collected, deep_summary, deep_cover, deep_content, created_at FROM reports WHERE id = ?', (rid,))
+    r = cur.fetchone()
+    conn.close()
+    if not r:
+        return jsonify({'error': 'not found'}), 404
+    item = {
+        'id': r[0],
+        'title': r[1],
+        'summary': r[2],
+        'cover': r[3],
+        'source_url': r[4],
+        'source': r[5],
+        'keyword': r[6],
+        'deep_collected': r[7],
+        'deep_summary': r[8],
+        'deep_cover': r[9],
+        'deep_content': r[10],
+        'created_at': r[11],
+    }
+    return jsonify({'item': item})

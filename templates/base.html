@@ -43,6 +43,9 @@
                             <dd><a href="{{ url_for('admin.users') }}">用户管理</a></dd>
                             <dd><a href="{{ url_for('admin.settings') }}">系统设置</a></dd>
                             <dd><a href="{{ url_for('admin.crawl_manage') }}">采集管理</a></dd>
+                            <dd><a href="{{ url_for('admin.rules_manage') }}">采集规则库</a></dd>
+                            <dd><a href="{{ url_for('admin.ai_engine_manage') }}">AI引擎管理</a></dd>
+                            <dd><a href="{{ url_for('admin.warehouse_manage') }}">数据仓库管理</a></dd>
                             <dd><a href="{{ url_for('main.collect_page') }}">采集</a></dd>
                             {% else %}
                             <dd><a href="{{ url_for('main.reports') }}">数据报表</a></dd>
@@ -67,8 +70,13 @@
     </div>
     <script src="{{ url_for('static', filename='layui/layui.js') }}"></script>
     <script>
-        layui.use(['element'], function(){
-            var element = layui.element;
+        window.addEventListener('load', function(){
+            if (window.layui) {
+                layui.use(['element','layer'], function(){
+                    var element = layui.element;
+                    window.layer = layui.layer;
+                });
+            }
         });
     </script>
 </body>

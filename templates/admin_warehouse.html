@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="layui-card">
+  <div class="layui-card-header">数据仓库管理</div>
+  <div class="layui-card-body">
+    <form class="layui-form" onsubmit="return false;" style="margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <div class="layui-inline" style="width:260px;">
+        <input type="text" id="q" placeholder="搜索标题或摘要" value="{{ q }}" autocomplete="off" class="layui-input">
+      </div>
+      <div class="layui-inline" style="width:180px;">
+        <input type="text" id="kw" placeholder="关键字过滤(可选)" value="{{ keyword }}" autocomplete="off" class="layui-input">
+      </div>
+      <div class="layui-inline">
+        <button class="layui-btn" id="btn-search">搜索</button>
+      </div>
+      <div class="layui-inline" style="margin-left:auto;">
+        <button class="layui-btn layui-btn-danger" id="btn-delete-batch">批量删除</button>
+        <button class="layui-btn" id="btn-ai">AI分析对话(预留)</button>
+      </div>
+    </form>
+
+    <table class="layui-table">
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="chk-all"></th>
+          <th>ID</th>
+          <th>封面</th>
+          <th>标题</th>
+          <th>来源</th>
+          <th>关键字</th>
+          <th>深度</th>
+          <th>时间</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="rows-body">
+        {% for r in rows %}
+        <tr data-id="{{ r[0] }}">
+          <td><input type="checkbox" class="row-chk"></td>
+          <td>{{ r[0] }}</td>
+          <td><a href="{{ r[4] }}" target="_blank"><img src="{{ r[3] or 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%2280%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23e5e7eb%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%239ca3af%22%20font-size%3D%2212%22%3E%E6%97%A0%E5%B0%81%E9%9D%A2%3C/text%3E%3C/svg%3E' }}" style="width:60px;height:40px;object-fit:cover;" onerror="this.onerror=null; this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%2280%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23e5e7eb%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%239ca3af%22%20font-size%3D%2212%22%3E%E6%97%A0%E5%B0%81%E9%9D%A2%3C/text%3E%3C/svg%3E' "></a></td>
+          <td class="cell-title">{{ r[1] }}</td>
+          <td>{{ r[2] and r[2] or '' }}</td>
+          <td class="cell-keyword">{{ r[5] }}</td>
+          <td>{% if r[6] == 1 %}<span class="layui-badge layui-bg-green">已执行</span>{% else %}<span class="layui-badge">未执行</span>{% endif %}</td>
+          <td>{{ r[7] }}</td>
+          <td>
+            <button class="layui-btn layui-btn-primary layui-btn-sm btn-preview">预览</button>
+            <button class="layui-btn layui-btn-warm layui-btn-sm btn-bind">绑定采集</button>
+            <button class="layui-btn layui-btn-danger layui-btn-sm btn-delete">删除</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+<script>
+document.getElementById('chk-all').addEventListener('change', function(){ var on = this.checked; document.querySelectorAll('.row-chk').forEach(function(c){ c.checked = on; }); });
+document.getElementById('btn-search').addEventListener('click', function(){ var q = document.getElementById('q').value.trim(); var kw = document.getElementById('kw').value.trim(); var url = '/admin/warehouse'; var qs = []; if(q){ qs.push('q=' + encodeURIComponent(q)); } if(kw){ qs.push('keyword=' + encodeURIComponent(kw)); } if(qs.length){ url += '?' + qs.join('&'); } location.href = url; });
+document.getElementById('btn-ai').addEventListener('click', function(){ var ids = []; document.querySelectorAll('.row-chk').forEach(function(c){ if(c.checked){ ids.push(Number(c.closest('tr').getAttribute('data-id'))); } }); fetch('/admin/warehouse/analyze', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids: ids}), credentials: 'same-origin'}).then(function(r){return r.json();}).then(function(j){ if(window.layer){ layer.msg('AI分析接口预留: ' + (j.message||'')); } else { alert('AI分析接口预留'); } }); });
+
+</script>
+<script>
+document.querySelectorAll('.btn-preview').forEach(function(btn){ btn.addEventListener('click', function(ev){ ev.preventDefault(); var tr = this.closest('tr'); var id = Number(tr.getAttribute('data-id')); var next = tr.nextElementSibling; if(next && next.classList.contains('detail-row')){ next.remove(); }
+  var dr = document.createElement('tr'); dr.className = 'detail-row'; var td = document.createElement('td'); td.setAttribute('colspan','9'); dr.appendChild(td);
+  var box = document.createElement('div'); box.style.padding='10px'; box.style.border='1px solid #eee'; box.style.background='#fff'; box.style.borderRadius='6px';
+  var close = document.createElement('button'); close.className='layui-btn layui-btn-primary layui-btn-sm'; close.textContent='关闭'; close.style.float='right'; close.onclick=function(){ dr.remove(); };
+  var title = document.createElement('div'); title.style.fontWeight='600'; title.style.marginBottom='8px';
+  var row = document.createElement('div'); row.style.display='flex'; row.style.gap='12px'; row.style.alignItems='flex-start';
+  var img = document.createElement('img'); img.style.width='200px'; img.style.height='140px'; img.style.objectFit='cover';
+  var right = document.createElement('div'); right.style.flex='1';
+  var baseInfo = document.createElement('div'); baseInfo.className='layui-word-aux'; baseInfo.style.marginBottom='8px';
+  var summary = document.createElement('div'); summary.className='layui-word-aux'; summary.style.marginBottom='8px';
+  var link = document.createElement('a'); link.target='_blank'; link.className='layui-btn layui-btn-sm'; link.textContent='访问原文'; link.href='#';
+  var content = document.createElement('pre'); content.style.whiteSpace='pre-wrap'; content.style.maxHeight='360px'; content.style.overflow='auto';
+  right.appendChild(baseInfo); right.appendChild(summary); right.appendChild(link); right.appendChild(content);
+  row.appendChild(img); row.appendChild(right);
+  box.appendChild(close); box.appendChild(title); box.appendChild(row);
+  td.appendChild(box);
+  tr.parentNode.insertBefore(dr, tr.nextSibling);
+  fetch('/admin/warehouse/preview/' + id, { credentials: 'same-origin' }).then(function(r){ if(!r.ok){ throw new Error('bad'); } return r.json(); }).then(function(j){ var it = j.item||{}; title.textContent = it.title||tr.querySelector('.cell-title').textContent||''; img.src = it.deep_cover || it.cover || ''; img.onerror = function(){ this.onerror=null; this.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="140"><rect width="100%" height="100%" fill="#e5e7eb"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#9ca3af" font-size="14">无封面</text></svg>'); }; baseInfo.textContent = '来源: ' + (it.source_url||'') + ' | 关键字: ' + (it.keyword||''); summary.textContent = it.deep_summary || it.summary || ''; link.href = it.source_url||'#'; content.textContent = it.deep_content || ''; }).catch(function(){ if(window.layer){ layer.msg('预览失败', {icon:2,time:1500}); } });
+}); });
+</script>
+<script>
+document.querySelectorAll('.btn-bind').forEach(function(btn){ btn.addEventListener('click', function(ev){ ev.preventDefault(); var tr = this.closest('tr'); var id = Number(tr.getAttribute('data-id')); var source = tr.children[4].textContent.trim(); var next = tr.nextElementSibling; if(next && next.classList.contains('detail-row')){ next.remove(); }
+  var dr = document.createElement('tr'); dr.className = 'detail-row'; var td = document.createElement('td'); td.setAttribute('colspan','9'); dr.appendChild(td);
+  var wrap = document.createElement('div'); wrap.style.padding='10px'; wrap.style.background='#fff'; wrap.style.border='1px solid #eee'; wrap.style.borderRadius='6px';
+  var head = document.createElement('div'); head.style.display='flex'; head.style.justifyContent='space-between'; head.style.marginBottom='8px'; var hleft=document.createElement('div'); hleft.textContent='来源: ' + source + ' 绑定规则'; var hright=document.createElement('div'); var btnCollect=document.createElement('button'); btnCollect.className='layui-btn'; btnCollect.textContent='按规则采集'; var btnClose=document.createElement('button'); btnClose.className='layui-btn layui-btn-primary'; btnClose.textContent='关闭'; hright.appendChild(btnCollect); hright.appendChild(btnClose); head.appendChild(hleft); head.appendChild(hright);
+  var list = document.createElement('div'); list.style.display='grid'; list.style.gridTemplateColumns='repeat(2, 1fr)'; list.style.gap='8px';
+  wrap.appendChild(head); wrap.appendChild(list); td.appendChild(wrap); tr.parentNode.insertBefore(dr, tr.nextSibling);
+  btnClose.onclick=function(){ dr.remove(); };
+  function renderRules(arr){ list.innerHTML=''; arr.forEach(function(r){ var item=document.createElement('div'); item.style.border='1px solid #eee'; item.style.padding='8px'; item.style.borderRadius='4px'; var ck=document.createElement('input'); ck.type='checkbox'; ck.checked = !!r.bound; ck.dataset.id = r.id; var span=document.createElement('span'); span.textContent = '[' + r.site + '] ' + (r.title_xpath||'') + ' | ' + (r.content_xpath||''); item.appendChild(ck); item.appendChild(span); list.appendChild(item); }); }
+  fetch('/admin/warehouse/rules?source=' + encodeURIComponent(source)).then(function(r){return r.json();}).then(function(j){ renderRules(j.rules||[]); });
+  btnCollect.onclick=function(){ var ids=[]; list.querySelectorAll('input[type=checkbox]').forEach(function(c){ if(c.checked){ ids.push(Number(c.dataset.id)); } }); if(ids.length){ fetch('/admin/warehouse/bind_rules', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({source: source, rule_ids: ids}), credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){ if(window.layer){ layer.msg('已绑定 ' + (j.bound||0) + ' 条'); } fetch('/admin/warehouse/collect/' + id, {method:'POST', credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j2){ if(j2.updated===1){ if(window.layer){ layer.msg('采集完成'); } } }); }); } else { fetch('/admin/warehouse/collect/' + id, {method:'POST', credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j2){ if(j2.updated===1){ if(window.layer){ layer.msg('采集完成'); } } }); }
+  };
+}); });
+</script>
+<script>
+window.addEventListener('load', function(){
+  if(window.layer){
+    var __origAlert = layer.alert;
+    layer.alert = function(msg, opt){
+      try{ layer.closeAll('loading'); }catch(e){}
+      var base = {icon:2,time:1500};
+      var cfg = (opt && typeof opt === 'object') ? Object.assign(base, opt) : base;
+      return layer.msg(msg, cfg);
+    };
+  }
+});
+</script>
+<script>
+(function(){
+  var applied = false;
+  var t = setInterval(function(){
+    if(window.layer && !applied){
+      var __origAlert = layer.alert;
+      layer.alert = function(msg, opt){
+        try{ layer.closeAll('loading'); }catch(e){}
+        var base = {icon:2,time:1500};
+        var cfg = (opt && typeof opt === 'object') ? Object.assign(base, opt) : base;
+        return layer.msg(msg, cfg);
+      };
+      applied = true;
+      clearInterval(t);
+    }
+  }, 300);
+})();
+</script>
+{% endblock %}

@@ -1,9 +1,115 @@
 {% extends 'base.html' %}
 {% block content %}
 <div class="layui-card">
-  <div class="layui-card-header">数据报表</div>
+  <div class="layui-card-header">数据仓库</div>
   <div class="layui-card-body">
-    <p>这里展示数据报表。</p>
+    <form class="layui-form" onsubmit="return false;" style="margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <div class="layui-inline" style="width:260px;">
+        <input type="text" id="q" placeholder="搜索标题或摘要" autocomplete="off" class="layui-input">
+      </div>
+      <div class="layui-inline" style="width:180px;">
+        <input type="text" id="kw" placeholder="关键字过滤(可选)" autocomplete="off" class="layui-input">
+      </div>
+      <div class="layui-inline" style="width:160px;">
+        <select id="deep">
+          <option value="">全部</option>
+          <option value="1">仅深度采集</option>
+        </select>
+      </div>
+      <div class="layui-inline">
+        <button class="layui-btn" id="btn-search">搜索</button>
+      </div>
+      <div class="layui-inline" style="margin-left:auto;">
+        <button class="layui-btn" id="btn-prev">上一页</button>
+        <button class="layui-btn" id="btn-next">下一页</button>
+      </div>
+    </form>
+
+    <table class="layui-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>封面</th>
+          <th>标题</th>
+          <th>来源</th>
+          <th>关键字</th>
+          <th>深度</th>
+          <th>时间</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="repo-body"></tbody>
+    </table>
   </div>
+</div>
+
+<div id="detail-modal" style="display:none; padding:10px; max-width:800px;">
+  <div id="detail-title" style="font-weight:600; margin-bottom:8px;"></div>
+  <div style="display:flex; gap:12px; align-items:flex-start;">
+    <img id="detail-cover" src="" style="width:200px;height:140px;object-fit:cover;" />
+    <div style="flex:1;">
+      <div id="detail-summary" class="layui-word-aux" style="margin-bottom:8px;"></div>
+      <div style="margin-bottom:8px;">
+        <a id="detail-link" href="#" target="_blank" class="layui-btn layui-btn-sm">访问原文</a>
+      </div>
+      <pre id="detail-content" style="white-space:pre-wrap;max-height:360px;overflow:auto;"></pre>
+    </div>
   </div>
+</div>
+
+<script>
+var page = 1;
+var perPage = 20;
+function fallbackImg(el){
+  el.onerror = null;
+  el.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="100%" height="100%" fill="#e5e7eb"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#9ca3af" font-size="14">无封面</text></svg>');
+}
+function loadList(){
+  var q = document.getElementById('q').value.trim();
+  var kw = document.getElementById('kw').value.trim();
+  var deep = document.getElementById('deep').value.trim();
+  var url = '/api/reports_list?page=' + page + '&per_page=' + perPage;
+  if(q){ url += '&q=' + encodeURIComponent(q); }
+  if(kw){ url += '&keyword=' + encodeURIComponent(kw); }
+  if(deep){ url += '&deep=' + encodeURIComponent(deep); }
+  fetch(url).then(function(r){ return r.json(); }).then(function(j){
+    var body = document.getElementById('repo-body');
+    body.innerHTML = '';
+    var items = j.items||[];
+    items.forEach(function(it){
+      var tr = document.createElement('tr');
+      var cover = it.cover || '';
+      tr.innerHTML = '<td>'+ (it.id||'') +'</td>'+
+        '<td><img src="'+ cover +'" style="width:80px;height:50px;object-fit:cover;" onerror="this.onerror=null; this.src=\'data:image/svg+xml;charset=utf-8,'+ encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="100%" height="100%" fill="#e5e7eb"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#9ca3af" font-size="14">无封面</text></svg>') +'\' "></td>'+
+        '<td>'+ (it.title||'') +'</td>'+
+        '<td>'+ (it.source||'') +'</td>'+
+        '<td>'+ (it.keyword||'') +'</td>'+
+        '<td>'+ ((it.deep_collected===1)?'是':'否') +'</td>'+
+        '<td>'+ (it.created_at||'') +'</td>'+
+        '<td><button class="layui-btn layui-btn-sm" data-id="'+ it.id +'">查看</button></td>';
+      body.appendChild(tr);
+    });
+    body.querySelectorAll('button').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var id = Number(this.getAttribute('data-id'));
+        fetch('/api/report/' + id).then(function(r){ return r.json(); }).then(function(j){
+          var it = j.item||{};
+          document.getElementById('detail-title').textContent = it.title||'';
+          var coverEl = document.getElementById('detail-cover');
+          coverEl.src = it.deep_cover || it.cover || '';
+          coverEl.onerror = function(){ fallbackImg(coverEl); };
+          document.getElementById('detail-summary').textContent = it.deep_summary || it.summary || '';
+          var linkEl = document.getElementById('detail-link'); linkEl.href = it.source_url||'#';
+          document.getElementById('detail-content').textContent = it.deep_content || '';
+          if(window.layer){ layer.open({ type:1, title:'详细内容', area:['860px','520px'], content: document.getElementById('detail-modal') }); } else { alert('请在弹窗中查看详细内容'); }
+        });
+      });
+    });
+  });
+}
+document.getElementById('btn-search').addEventListener('click', function(){ page = 1; loadList(); });
+document.getElementById('btn-prev').addEventListener('click', function(){ if(page>1){ page -= 1; loadList(); } });
+document.getElementById('btn-next').addEventListener('click', function(){ page += 1; loadList(); });
+window.addEventListener('load', function(){ loadList(); });
+</script>
 {% endblock %}

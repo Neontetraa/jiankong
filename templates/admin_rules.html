@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="layui-row">
+  <div class="layui-col-md12">
+    <div class="layui-card">
+      <div class="layui-card-header">采集规则库</div>
+      <div class="layui-card-body">
+        <form class="layui-form" method="post" action="{{ url_for('admin.rules_manage') }}" style="margin-bottom:10px;">
+          <div class="layui-form-item">
+            <label class="layui-form-label">站点</label>
+            <div class="layui-input-inline" style="width:240px;">
+              <input type="text" name="site" required class="layui-input" placeholder="例如: news.cn 或 example.com">
+            </div>
+            <label class="layui-form-label">标题xpath</label>
+            <div class="layui-input-inline" style="width:300px;">
+              <input type="text" name="title_xpath" class="layui-input" placeholder="例如: //h1">
+            </div>
+            <label class="layui-form-label">内容xpath</label>
+            <div class="layui-input-inline" style="width:300px;">
+              <input type="text" name="content_xpath" class="layui-input" placeholder="例如: //div[@class='article']//p">
+            </div>
+          </div>
+          <div class="layui-form-item">
+            <label class="layui-form-label">请求头</label>
+            <div class="layui-input-block">
+              <textarea name="request_headers" class="layui-textarea" rows="3" placeholder='JSON，例如 {"User-Agent":"..."}'></textarea>
+            </div>
+          </div>
+          <div class="layui-form-item">
+            <div class="layui-input-block">
+              <button class="layui-btn" type="submit">新增规则</button>
+            </div>
+          </div>
+        </form>
+        <table class="layui-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>站点</th>
+              <th>标题xpath</th>
+              <th>内容xpath</th>
+              <th>请求头</th>
+              <th>创建时间</th>
+              <th>更新时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+            <tr data-id="{{ r[0] }}">
+              <td>{{ r[0] }}</td>
+              <td class="cell-site">{{ r[1] }}</td>
+              <td class="cell-title-xp">{{ r[2] }}</td>
+              <td class="cell-content-xp">{{ r[3] }}</td>
+              <td class="cell-headers">{{ r[4] }}</td>
+              <td>{{ r[5] }}</td>
+              <td>{{ r[6] }}</td>
+              <td>
+                <button class="layui-btn layui-btn-primary layui-btn-sm btn-edit">编辑</button>
+                <button class="layui-btn layui-btn-normal layui-btn-sm btn-copy">复制</button>
+                <button class="layui-btn layui-btn-danger layui-btn-sm btn-delete">删除</button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.querySelectorAll('.btn-delete').forEach(function(btn){ btn.addEventListener('click', function(){ var tr = this.closest('tr'); var id = Number(tr.getAttribute('data-id')); var ok = confirm('确认删除该规则？'); if(!ok){ return; } fetch('/admin/rules/' + id + '/delete', {method:'POST', credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){ if(j.deleted===1){ if(window.layer){ layer.msg('已删除'); } tr.remove(); } }); }); });
+function removeDetailRow(tr){ var n = tr.nextElementSibling; if(n && n.classList.contains('detail-row')){ n.remove(); } }
+document.querySelectorAll('.btn-edit').forEach(function(btn){ btn.addEventListener('click', function(ev){ ev.preventDefault(); var tr = this.closest('tr'); var id = Number(tr.getAttribute('data-id')); removeDetailRow(tr); var dr = document.createElement('tr'); dr.className='detail-row'; var td=document.createElement('td'); td.setAttribute('colspan','8'); dr.appendChild(td); var wrap=document.createElement('div'); wrap.className='layui-form'; wrap.style.padding='10px'; wrap.style.border='1px solid #eee'; wrap.style.background='#fff'; wrap.style.borderRadius='6px'; var siteVal=tr.querySelector('.cell-site').textContent||''; var tXp=tr.querySelector('.cell-title-xp').textContent||''; var cXp=tr.querySelector('.cell-content-xp').textContent||''; var heads=tr.querySelector('.cell-headers').textContent||''; var rows=[{label:'站点', cls:'fm-site', type:'input', val:siteVal},{label:'标题xpath', cls:'fm-title-xp', type:'input', val:tXp},{label:'内容xpath', cls:'fm-content-xp', type:'input', val:cXp},{label:'请求头', cls:'fm-headers', type:'textarea', val:heads}]; rows.forEach(function(r){ var item=document.createElement('div'); item.className='layui-form-item'; var lab=document.createElement('label'); lab.className='layui-form-label'; lab.textContent=r.label; var blk=document.createElement('div'); blk.className='layui-input-block'; var el; if(r.type==='textarea'){ el=document.createElement('textarea'); el.rows=3; el.className='layui-textarea '+r.cls; el.value=r.val||''; } else { el=document.createElement('input'); el.type='text'; el.className='layui-input '+r.cls; el.value=r.val||''; } blk.appendChild(el); item.appendChild(lab); item.appendChild(blk); wrap.appendChild(item); }); var btns=document.createElement('div'); btns.className='layui-form-item'; var blk2=document.createElement('div'); blk2.className='layui-input-block'; blk2.style.display='flex'; blk2.style.gap='8px'; var save=document.createElement('button'); save.className='layui-btn'; save.textContent='保存'; var close=document.createElement('button'); close.className='layui-btn layui-btn-primary'; close.textContent='关闭'; blk2.appendChild(save); blk2.appendChild(close); btns.appendChild(blk2); wrap.appendChild(btns); td.appendChild(wrap); tr.parentNode.insertBefore(dr, tr.nextSibling); close.onclick=function(){ dr.remove(); }; save.onclick=function(){ var payload={ site: wrap.querySelector('.fm-site').value.trim(), title_xpath: wrap.querySelector('.fm-title-xp').value.trim(), content_xpath: wrap.querySelector('.fm-content-xp').value.trim(), request_headers: wrap.querySelector('.fm-headers').value.trim() }; fetch('/admin/rules/' + id + '/update', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload), credentials:'same-origin'}).then(function(r){ if(!r.ok){ throw new Error('bad'); } return r.json(); }).then(function(j){ if(j.updated===1){ if(window.layer){ layer.msg('已更新'); } tr.querySelector('.cell-site').textContent = payload.site; tr.querySelector('.cell-title-xp').textContent = payload.title_xpath; tr.querySelector('.cell-content-xp').textContent = payload.content_xpath; tr.querySelector('.cell-headers').textContent = payload.request_headers; dr.remove(); } else { if(window.layer){ layer.msg('更新失败'); } } }).catch(function(){ if(window.layer){ layer.msg('保存失败'); } }); };
+}); });
+document.querySelectorAll('.btn-copy').forEach(function(btn){ btn.addEventListener('click', function(){ var tr = this.closest('tr'); var id = Number(tr.getAttribute('data-id')); fetch('/admin/rules/' + id + '/copy', {method:'POST', credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){ if(j.copied===1){ if(window.layer){ layer.msg('已复制到隐藏库'); } } else { if(window.layer){ layer.msg('复制失败'); } } }); }); });
+</script>
+{% endblock %}

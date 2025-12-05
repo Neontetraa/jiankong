@@ -120,6 +120,7 @@ def init_db(db_path: str):
             source_url TEXT,
             source TEXT,
             keyword TEXT,
+            committed INTEGER DEFAULT 0,
             deep_collected INTEGER DEFAULT 0,
             deep_summary TEXT,
             deep_cover TEXT,
@@ -132,6 +133,8 @@ def init_db(db_path: str):
     # Migrate reports table to ensure deep fields exist
     cur.execute('PRAGMA table_info(reports)')
     rcols = [row[1] for row in cur.fetchall()]
+    if 'committed' not in rcols:
+        cur.execute("ALTER TABLE reports ADD COLUMN committed INTEGER DEFAULT 0")
     if 'deep_collected' not in rcols:
         cur.execute("ALTER TABLE reports ADD COLUMN deep_collected INTEGER DEFAULT 0")
     if 'deep_summary' not in rcols:
@@ -141,5 +144,73 @@ def init_db(db_path: str):
     if 'deep_content' not in rcols:
         cur.execute("ALTER TABLE reports ADD COLUMN deep_content TEXT")
     conn.commit()
+
+    # Helpful indexes
+    cur.execute('CREATE INDEX IF NOT EXISTS idx_reports_committed ON reports(committed)')
+    cur.execute('CREATE INDEX IF NOT EXISTS idx_reports_source_url ON reports(source_url)')
+    conn.commit()
+
+    # Crawl rules table
+    cur.execute('''
+        CREATE TABLE IF NOT EXISTS crawl_rules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            site TEXT NOT NULL,
+            title_xpath TEXT,
+            content_xpath TEXT,
+            request_headers TEXT,
+            visible INTEGER DEFAULT 1,
+            created_at TEXT,
+            updated_at TEXT
+        )
+    ''')
+    conn.commit()
+    cur.execute('CREATE INDEX IF NOT EXISTS idx_crawl_rules_site ON crawl_rules(site)')
+    conn.commit()
+    # Migrate: add visible column if missing
+    cur.execute('PRAGMA table_info(crawl_rules)')
+    cols = [row[1] for row in cur.fetchall()]
+    if 'visible' not in cols:
+        try:
+            cur.execute('ALTER TABLE crawl_rules ADD COLUMN visible INTEGER DEFAULT 1')
+            conn.commit()
+        except Exception:
+            pass
+
+    # Bindings table: host -> rule_id
+    cur.execute('''
+        CREATE TABLE IF NOT EXISTS crawl_rule_bindings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            host TEXT NOT NULL,
+            rule_id INTEGER NOT NULL,
+            created_at TEXT
+        )
+    ''')
+    conn.commit()
+    cur.execute('CREATE INDEX IF NOT EXISTS idx_rule_bindings_host ON crawl_rule_bindings(host)')
+    cur.execute('CREATE INDEX IF NOT EXISTS idx_rule_bindings_rule ON crawl_rule_bindings(rule_id)')
+    conn.commit()
+
+    # AI Engine table
+    cur.execute('''
+        CREATE TABLE IF NOT EXISTS ai_models (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            provider TEXT NOT NULL,
+            name TEXT NOT NULL,
+            api_url TEXT NOT NULL,
+            api_key TEXT NOT NULL,
+            enabled INTEGER DEFAULT 1,
+            created_at TEXT,
+            updated_at TEXT
+        )
+    ''')
+    conn.commit()
+    cur.execute('PRAGMA table_info(ai_models)')
+    cols_ai = [row[1] for row in cur.fetchall()]
+    if 'enabled' not in cols_ai:
+        try:
+            cur.execute('ALTER TABLE ai_models ADD COLUMN enabled INTEGER DEFAULT 1')
+            conn.commit()
+        except Exception:
+            pass
 
     conn.close()

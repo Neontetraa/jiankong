@@ -36,8 +36,12 @@
   </div>
 </div>
 <script>
-layui.use(['form'], function(){
-  var form = layui.form;
+window.addEventListener('load', function(){
+  if (window.layui) {
+    layui.use(['form'], function(){
+      var form = layui.form;
+    });
+  }
 });
 </script>
 {% endblock %}

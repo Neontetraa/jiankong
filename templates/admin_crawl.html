@@ -6,6 +6,8 @@
     <div style="margin-bottom:10px;display:flex;gap:8px;">
       <button class="layui-btn" id="btn-refresh">刷新</button>
       <button class="layui-btn layui-btn-warm" id="btn-deep-batch">批量深度采集</button>
+      <button class="layui-btn" id="btn-commit-batch">批量入库</button>
+      <button class="layui-btn layui-btn-danger" id="btn-delete-batch">批量删除</button>
     </div>
     <table class="layui-table">
       <thead>
@@ -25,7 +27,7 @@
         <tr data-id="{{ r[0] }}">
           <td><input type="checkbox" class="row-chk"></td>
           <td>{{ r[0] }}</td>
-          <td><a href="{{ r[4] }}" target="_blank"><img src="{{ r[3] }}" style="width:60px;height:40px;object-fit:cover;"></a></td>
+          <td><a href="{{ r[4] }}" target="_blank"><img src="{{ r[3] or 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%2280%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23e5e7eb%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%239ca3af%22%20font-size%3D%2212%22%3E%E6%97%A0%E5%B0%81%E9%9D%A2%3C/text%3E%3C/svg%3E' }}" style="width:60px;height:40px;object-fit:cover;" onerror="this.onerror=null; this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%2280%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23e5e7eb%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%239ca3af%22%20font-size%3D%2212%22%3E%E6%97%A0%E5%B0%81%E9%9D%A2%3C/text%3E%3C/svg%3E' "></a></td>
           <td>{{ r[1] }}</td>
           <td>{{ r[2] and r[2] or '' }}</td>
           <td>{{ r[5] }}</td>
@@ -34,6 +36,8 @@
           </td>
           <td>
             <button class="layui-btn layui-btn-sm btn-deep">深度采集</button>
+            <button class="layui-btn layui-btn-normal layui-btn-sm btn-commit">入库</button>
+            <button class="layui-btn layui-btn-danger layui-btn-sm btn-delete">删除</button>
           </td>
         </tr>
         {% endfor %}
@@ -49,15 +53,47 @@
    btn.addEventListener('click', function(){
      var tr = this.closest('tr'); var id = tr.getAttribute('data-id');
      fetch('/admin/crawl/deep/' + id, {method:'POST'}).then(function(r){return r.json();}).then(function(j){
-       if(j.updated===1){ layer.msg('深度采集完成'); tr.querySelector('.layui-badge').className = 'layui-badge layui-bg-green'; tr.querySelector('.layui-badge').textContent = '已执行'; }
+       if(j.updated===1){ if (window.layer) { layer.msg('深度采集完成'); } else { alert('深度采集完成'); } tr.querySelector('.layui-badge').className = 'layui-badge layui-bg-green'; tr.querySelector('.layui-badge').textContent = '已执行'; }
      });
    });
  });
  document.getElementById('btn-deep-batch').addEventListener('click', function(){
    var ids = []; document.querySelectorAll('.row-chk').forEach(function(c, i){ if(c.checked){ ids.push(Number(c.closest('tr').getAttribute('data-id'))); } });
-   if(ids.length===0){ layer.msg('请选择条目'); return; }
-   fetch('/admin/crawl/deep_batch', {method:'POST', headers:{'Content-Type': 'application/json'}, body: JSON.stringify({ids: ids})}).then(function(r){return r.json();}).then(function(j){ layer.msg('已深度采集 ' + (j.updated||0) + ' 条'); location.reload(); });
+   if(ids.length===0){ if (window.layer) { layer.msg('请选择条目'); } else { alert('请选择条目'); } return; }
+   fetch('/admin/crawl/deep_batch', {method:'POST', headers:{'Content-Type': 'application/json'}, body: JSON.stringify({ids: ids})}).then(function(r){return r.json();}).then(function(j){ if (window.layer) { layer.msg('已深度采集 ' + (j.updated||0) + ' 条'); } else { alert('已深度采集 ' + (j.updated||0) + ' 条'); } location.reload(); });
  });
- document.getElementById('btn-refresh').addEventListener('click', function(){ location.reload(); });
+document.getElementById('btn-refresh').addEventListener('click', function(){ location.reload(); });
+document.querySelectorAll('.btn-delete').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var tr = this.closest('tr'); var id = tr.getAttribute('data-id');
+    var ok = true;
+    if (window.layer) { ok = confirm('确认删除该条目？'); } else { ok = confirm('确认删除该条目？'); }
+    if(!ok){ return; }
+    fetch('/admin/crawl/delete/' + id, {method:'POST'}).then(function(r){return r.json();}).then(function(j){
+      if(j.deleted===1){ if (window.layer) { layer.msg('已删除'); } else { alert('已删除'); } tr.remove(); }
+    });
+  });
+});
+document.getElementById('btn-delete-batch').addEventListener('click', function(){
+  var ids = []; document.querySelectorAll('.row-chk').forEach(function(c){ if(c.checked){ ids.push(Number(c.closest('tr').getAttribute('data-id'))); } });
+  if(ids.length===0){ if (window.layer) { layer.msg('请选择条目'); } else { alert('请选择条目'); } return; }
+  var ok = true;
+  if (window.layer) { ok = confirm('确认批量删除所选条目？'); } else { ok = confirm('确认批量删除所选条目？'); }
+  if(!ok){ return; }
+  fetch('/admin/crawl/delete_batch', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids: ids})}).then(function(r){return r.json();}).then(function(j){ if (window.layer) { layer.msg('已删除 ' + (j.deleted||0) + ' 条'); } else { alert('已删除 ' + (j.deleted||0) + ' 条'); } location.reload(); });
+});
+document.querySelectorAll('.btn-commit').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var tr = this.closest('tr'); var id = tr.getAttribute('data-id');
+    fetch('/admin/crawl/commit/' + id, {method:'POST'}).then(function(r){return r.json();}).then(function(j){
+      if(j.committed===1){ if (window.layer) { layer.msg('已入库'); } else { alert('已入库'); } tr.remove(); }
+    });
+  });
+});
+document.getElementById('btn-commit-batch').addEventListener('click', function(){
+  var ids = []; document.querySelectorAll('.row-chk').forEach(function(c){ if(c.checked){ ids.push(Number(c.closest('tr').getAttribute('data-id'))); } });
+  if(ids.length===0){ if (window.layer) { layer.msg('请选择条目'); } else { alert('请选择条目'); } return; }
+  fetch('/admin/crawl/commit_batch', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids: ids})}).then(function(r){return r.json();}).then(function(j){ if (window.layer) { layer.msg('已入库 ' + (j.committed||0) + ' 条'); } else { alert('已入库 ' + (j.committed||0) + ' 条'); } location.reload(); });
+});
  </script>
 {% endblock %}
